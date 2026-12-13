@@ -1,17 +1,15 @@
 name: Node.js EKS CI/CD
 
 on:
+  # Manual-only while AWS account access is unavailable.
+  # Confirm IAM OIDC, ECR and EKS are ready before deployment.
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - '.dockerignore'
-      - 'Dockerfile'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'src/**'
-      - 'helm/**'
+    inputs:
+      confirm_aws_account_active:
+        description: "Confirm AWS account, IAM role and EKS cluster are active"
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   id-token: write
@@ -26,6 +24,7 @@ env:
 
 jobs:
   deploy:
+    if: inputs.confirm_aws_account_active
     runs-on: ubuntu-latest
 
     steps:
