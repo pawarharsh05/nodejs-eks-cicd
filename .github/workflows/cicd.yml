@@ -1,8 +1,7 @@
 name: Node.js EKS CI/CD
 
 on:
-  # Manual-only while AWS account access is unavailable.
-  # Confirm IAM OIDC, ECR and EKS are ready before deployment.
+  # Deployments are intentionally manual; confirm the target environment is ready.
   workflow_dispatch:
     inputs:
       confirm_aws_account_active:
