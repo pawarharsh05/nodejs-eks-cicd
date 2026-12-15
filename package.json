@@ -4,7 +4,8 @@
   "description": "Node.js CI/CD deployment on AWS EKS using Docker and Helm",
   "main": "src/app.js",
   "scripts": {
-    "start": "node src/app.js"
+    "start": "node src/app.js",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "^5.1.0"
