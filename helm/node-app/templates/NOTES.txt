@@ -1,0 +1,22 @@
+The node-app release has been installed.
+
+Inspect the workload:
+  kubectl get pods -l app=node-app
+  kubectl get deployment node-app
+  kubectl get service node-app
+
+{{- if eq .Values.service.type "LoadBalancer" }}
+
+Retrieve the external service address:
+  kubectl get service node-app
+The external address may remain pending while the cloud load balancer is provisioned.
+{{- else }}
+
+Forward the service locally:
+  kubectl port-forward service/node-app 8080:{{ .Values.service.port }}
+Then open http://127.0.0.1:8080.
+{{- end }}
+
+Check application health:
+  kubectl get pods -l app=node-app
+  kubectl logs deployment/node-app --tail=100
