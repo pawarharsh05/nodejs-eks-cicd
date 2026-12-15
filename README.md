@@ -1,63 +1,80 @@
 # Node.js EKS CI/CD
 
-An automated deployment example for a containerized Express service on Amazon EKS. GitHub Actions builds the Docker image, publishes it to Amazon ECR, configures access to EKS, and deploys the Helm chart.
+A containerized Express service deployed to Amazon EKS using GitHub Actions, Amazon ECR, and Helm. The repository separates continuous integration from the manually confirmed AWS deployment workflow.
 
 ## Delivery flow
 
-1. A push to `main` starts the GitHub Actions workflow.
-2. GitHub Actions authenticates to AWS using OIDC and the configured IAM role.
-3. The workflow logs in to Amazon ECR, builds the application image, and pushes it.
-4. The workflow updates the EKS kubeconfig and deploys the Helm chart.
-5. A rollout check verifies the Kubernetes deployment.
+1. A push or pull request targeting main runs the CI workflow.
+2. CI installs the locked npm dependencies, runs HTTP endpoint tests, builds the Docker image, and validates the Helm chart.
+3. A maintainer manually starts the deployment workflow and confirms the target AWS account and cluster.
+4. GitHub Actions authenticates to AWS through OIDC using the AWS_ROLE_ARN repository secret.
+5. The workflow builds and pushes an image tagged with the Git commit SHA.
+6. Helm upgrades the EKS release and Kubernetes verifies rollout status.
 
-## Application
+## Application endpoints
 
-The Express service listens on port `3000`.
+- GET / — application welcome response.
+- GET /health — HTTP 200 JSON health response used by container and Kubernetes health checks.
 
-- `GET /` — basic application response.
-- `GET /health` — health-check response.
-
-## Required GitHub configuration
-
-Configure the repository secret:
-
-- `AWS_ROLE_ARN` — IAM role trusted for GitHub Actions OIDC.
-
-The IAM role trust policy should scope access to this repository and the intended branch. The role needs only the ECR push and EKS deployment permissions required by this workflow.
-
-The workflow currently defines the AWS region, ECR repository, and EKS cluster in `.github/workflows/cicd.yml`. Verify those values against the target AWS account before enabling deployment.
+The Express server listens on port 3000 by default. Set PORT to override the application listener.
 
 ## Run locally
 
-```bash
-npm ci
-npm start
-```
+Requires Node.js 20 or later.
 
-## Build the image
+    npm ci
+    npm test
+    npm start
 
-```bash
-docker build -t nodejs-eks-cicd .
-docker run --rm -p 3000:3000 nodejs-eks-cicd
-```
+Open http://localhost:3000 and http://localhost:3000/health.
 
-## Repository structure
+## Build and run the container
 
-```text
-.
-├── src/app.js
-├── package.json
-├── package-lock.json
-├── Dockerfile
-├── helm/node-app/
-└── .github/workflows/cicd.yml
-```
+    docker build -t nodejs-eks-cicd:local .
+    docker run --rm -p 3000:3000 nodejs-eks-cicd:local
 
-## Production hardening opportunities
+The image installs locked production dependencies, runs as the non-root node user, and includes a Docker health check.
 
-- Prefer immutable image tags based on the Git commit SHA instead of deploying only `latest`.
-- Pin third-party GitHub Actions to verified commit SHAs.
-- Add automated tests and container vulnerability scanning before deployment.
-- Use a dedicated least-privilege IAM role and review the EKS access configuration regularly.
+## Kubernetes configuration
 
-Never commit AWS credentials, private keys, or kubeconfig files.
+The Helm chart is in helm/node-app.
+
+| Setting | Default | Purpose |
+|---|---:|---|
+| replicaCount | 2 | Number of application pods when autoscaling is disabled |
+| resources.requests | 100m CPU / 128Mi | Scheduler reservation |
+| resources.limits | 500m CPU / 256Mi | Container resource ceiling |
+| livenessProbe | /health | Restarts an unhealthy container |
+| readinessProbe | /health | Controls when a pod receives service traffic |
+| autoscaling.enabled | false | Enables optional CPU-based HPA |
+| podDisruptionBudget.enabled | true | Protects one available pod during voluntary disruptions |
+
+Autoscaling requires Metrics Server in the cluster. Keep at least two replicas when using the default PodDisruptionBudget.
+
+## AWS deployment configuration
+
+The workflow is manual-only and requires the AWS_ROLE_ARN Actions secret. Its account ID, region, ECR repository, and EKS cluster are configured in .github/workflows/cicd.yml; verify these values before running it.
+
+Use an IAM role trusted through GitHub Actions OIDC and scope its trust policy to this repository and the intended branch. The role needs only the ECR push, EKS discovery, and Kubernetes deployment access required by the workflow. Do not store long-lived AWS access keys, kubeconfig files, or private keys in the repository.
+
+## Repository layout
+
+    .
+    ├── .github/
+    │   ├── dependabot.yml
+    │   └── workflows/
+    │       ├── ci.yml
+    │       └── cicd.yml
+    ├── docs/operations.md
+    ├── helm/node-app/
+    │   ├── templates/
+    │   └── values.yaml
+    ├── src/app.js
+    ├── test/app.test.js
+    ├── Dockerfile
+    ├── package.json
+    └── package-lock.json
+
+## Operations
+
+See docs/operations.md for deployment prerequisites, rollout verification, rollback, scaling, and incident troubleshooting.
