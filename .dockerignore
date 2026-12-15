@@ -1,5 +1,12 @@
 node_modules
-npm-debug.log
+coverage
+test
 .git
 .github
+.gitignore
+.env
+.env.*
+*.log
+.DS_Store
 README.md
+docs
