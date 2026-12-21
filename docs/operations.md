@@ -6,12 +6,12 @@ Before running the manual deployment workflow, verify all of the following:
 
 - The ECR repository named in the deployment workflow exists in the configured AWS account and region.
 - The EKS cluster named in the workflow exists and is reachable.
-- The AWS_ROLE_ARN Actions secret points to an IAM role trusted for this repository.
+- The `AWS_ROLE_ARN` Actions secret points to an IAM role trusted for this repository.
 - The role can authenticate to ECR, push images, describe the EKS cluster, and obtain the Kubernetes permissions required to update the release.
 - The EKS access entry or RBAC mapping grants the deployment role access to the target namespace.
 - The role trust policy is restricted to this repository and the intended branch. Prefer GitHub Actions OIDC over long-lived AWS access keys.
 
-The account ID, region, ECR repository, and cluster name are currently configured in the deployment workflow. Review them before a deployment.
+The account ID, region, ECR repository, and cluster name are configured in the deployment workflow. Review them before a deployment. The workflow checks the authenticated AWS account with STS and requires the configured EKS cluster to report `ACTIVE` before it builds or pushes an image. A mismatch or unavailable cluster stops the workflow before deployment.
 
 ## Run a deployment
 
@@ -20,23 +20,23 @@ The account ID, region, ECR repository, and cluster name are currently configure
 3. Choose Run workflow on the intended branch.
 4. Review the target AWS account, region, ECR repository, and EKS cluster.
 5. Enable the confirmation input only after the target has been verified.
-6. Start the workflow and review the build, push, Helm upgrade, and rollout steps.
+6. Start the workflow and review the account/cluster preflight, image build and push, Helm upgrade, and rollout steps.
 
-The workflow tags the image with the Git commit SHA. Use that immutable tag when identifying a deployed release.
+Deployments are serialized for the target EKS environment; a second manual run waits rather than cancelling an active deployment. The workflow tags the image with the Git commit SHA. Use that immutable tag when identifying a deployed release.
 
 ## Verify the release
 
     kubectl get deployment node-app
     kubectl get pods -l app=node-app
     kubectl get service node-app
-    kubectl rollout status deployment/node-app
+    kubectl rollout status deployment/node-app --timeout=5m
     kubectl logs deployment/node-app --tail=100
 
 The liveness and readiness probes use GET /health. A pod should become Ready only after the endpoint returns HTTP 200.
 
 ## Roll back
 
-Review the Helm release history and choose the last known-good revision:
+The workflow uses Helm's `--wait --atomic --timeout 5m` options. Helm waits for the release to become ready and automatically rolls back a failed upgrade within the timeout. For a later application-level issue, review the release history and choose the last known-good revision:
 
     helm history node-app
     helm rollback node-app REVISION --wait
