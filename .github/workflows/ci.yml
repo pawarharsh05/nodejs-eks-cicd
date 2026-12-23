@@ -34,7 +34,26 @@ jobs:
         run: npm test
 
       - name: Build container image
-        run: docker build --tag nodejs-eks-cicd:ci .
+        run: docker build --build-arg GIT_COMMIT="${GITHUB_SHA}" --tag nodejs-eks-cicd:ci .
+
+      - name: Smoke test container
+        run: |
+          set -euo pipefail
+          docker run --detach --name nodejs-eks-ci --publish 127.0.0.1:3000:3000 nodejs-eks-cicd:ci
+          cleanup() {
+            docker logs nodejs-eks-ci || true
+            docker rm --force nodejs-eks-ci >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error http://127.0.0.1:3000/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl --fail --silent http://127.0.0.1:3000/version | grep --fixed-strings "${GITHUB_SHA}"
 
       - name: Set up Helm
         uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
