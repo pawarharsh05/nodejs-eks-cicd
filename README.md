@@ -5,16 +5,19 @@ A containerized Express service deployed to Amazon EKS using GitHub Actions, Ama
 ## Delivery flow
 
 1. A push or pull request targeting main runs the CI workflow.
-2. CI installs the locked npm dependencies, runs HTTP endpoint tests, builds the Docker image, and validates the Helm chart.
+2. CI installs the locked npm dependencies, runs HTTP endpoint tests, builds the Docker image, smoke-tests the running container, and validates the Helm chart.
 3. A maintainer manually starts the deployment workflow and confirms the target AWS account and cluster.
 4. GitHub Actions authenticates to AWS through OIDC using the AWS_ROLE_ARN repository secret.
-5. The workflow builds and pushes an image tagged with the Git commit SHA.
+5. The workflow builds and pushes an image tagged with the Git commit SHA and embeds that revision in the image.
 6. Helm upgrades the EKS release and Kubernetes verifies rollout status.
 
 ## Application endpoints
 
 - GET / — application welcome response.
 - GET /health — HTTP 200 JSON health response used by container and Kubernetes health checks.
+- GET /version — package version and immutable Git commit used to build the image.
+
+The application also sends baseline security headers and disables the Express `X-Powered-By` header. The `/version` endpoint returns `unknown` as the commit when the application is run locally without build metadata.
 
 The Express server listens on port 3000 by default. Set PORT to override the application listener.
 
@@ -26,14 +29,14 @@ Requires Node.js 20 or later.
     npm test
     npm start
 
-Open http://localhost:3000 and http://localhost:3000/health.
+Open http://localhost:3000, http://localhost:3000/health, and http://localhost:3000/version.
 
 ## Build and run the container
 
-    docker build -t nodejs-eks-cicd:local .
+    docker build --build-arg GIT_COMMIT="$(git rev-parse HEAD)" -t nodejs-eks-cicd:local .
     docker run --rm -p 3000:3000 nodejs-eks-cicd:local
 
-The image installs locked production dependencies, runs as the non-root node user, and includes a Docker health check.
+The image installs locked production dependencies, runs as the non-root node user, includes a Docker health check, and stores the source revision in the OCI image metadata and GIT_COMMIT environment variable. The `.dockerignore` file excludes development-only files and local configuration from the build context.
 
 ## Kubernetes configuration
 
@@ -44,12 +47,14 @@ The Helm chart is in helm/node-app.
 | replicaCount | 2 | Number of application pods when autoscaling is disabled |
 | resources.requests | 100m CPU / 128Mi | Scheduler reservation |
 | resources.limits | 500m CPU / 256Mi | Container resource ceiling |
+| startupProbe | /health | Allows the application to start before liveness checks begin |
 | livenessProbe | /health | Restarts an unhealthy container |
 | readinessProbe | /health | Controls when a pod receives service traffic |
+| topologySpreadConstraints | enabled | Encourages replicas to spread across availability zones |
 | autoscaling.enabled | false | Enables optional CPU-based HPA |
 | podDisruptionBudget.enabled | true | Protects one available pod during voluntary disruptions |
 
-Autoscaling requires Metrics Server in the cluster. Keep at least two replicas when using the default PodDisruptionBudget.
+Autoscaling requires Metrics Server in the cluster. Keep at least two replicas when using the default PodDisruptionBudget. The zone spread constraint uses `ScheduleAnyway`, so it does not block scheduling when only one eligible zone is available.
 
 ## AWS deployment configuration
 
@@ -60,6 +65,7 @@ Use an IAM role trusted through GitHub Actions OIDC and scope its trust policy t
 ## Repository layout
 
     .
+    ├── .dockerignore
     ├── .github/
     │   ├── dependabot.yml
     │   └── workflows/
@@ -77,4 +83,4 @@ Use an IAM role trusted through GitHub Actions OIDC and scope its trust policy t
 
 ## Operations
 
-See docs/operations.md for deployment prerequisites, rollout verification, rollback, scaling, and incident troubleshooting.
+See docs/operations.md for deployment prerequisites, rollout verification, rollback, scaling, startup probes, image traceability, and incident troubleshooting.
