@@ -22,7 +22,7 @@ The account ID, region, ECR repository, and cluster name are configured in the d
 5. Enable the confirmation input only after the target has been verified.
 6. Start the workflow and review the account/cluster preflight, image build and push, Helm upgrade, and rollout steps.
 
-Deployments are serialized for the target EKS environment; a second manual run waits rather than cancelling an active deployment. The workflow tags the image with the Git commit SHA. Use that immutable tag when identifying a deployed release.
+Deployments are serialized for the target EKS environment; a second manual run waits rather than cancelling an active deployment. The workflow tags the image with the Git commit SHA and passes that revision into the image as `GIT_COMMIT`. The `/version` endpoint and OCI image revision label expose the same immutable identifier for release traceability.
 
 ## Verify the release
 
@@ -32,7 +32,9 @@ Deployments are serialized for the target EKS environment; a second manual run w
     kubectl rollout status deployment/node-app --timeout=5m
     kubectl logs deployment/node-app --tail=100
 
-The liveness and readiness probes use GET /health. A pod should become Ready only after the endpoint returns HTTP 200.
+The application exposes `GET /health` for health checks and `GET /version` for the package version and embedded source revision. The Docker image health check and Kubernetes startup, liveness, and readiness probes use `/health`. A startup probe gives the application up to 60 seconds to become responsive before liveness checks begin.
+
+The Helm chart also configures a zone-based topology spread constraint with `ScheduleAnyway`. This encourages replicas to be distributed across availability zones when the cluster has suitable nodes without making a missing zone a hard scheduling blocker.
 
 ## Roll back
 
@@ -42,15 +44,15 @@ The workflow uses Helm's `--wait --atomic --timeout 5m` options. Helm waits for 
     helm rollback node-app REVISION --wait
     kubectl rollout status deployment/node-app
 
-Replace REVISION with the revision selected from helm history. Confirm the service and application health after rollback.
+Replace REVISION with the revision selected from `helm history`. Confirm the service and application health after rollback.
 
 ## Scaling and maintenance
 
-- Horizontal autoscaling is disabled by default. Enable it with --set autoscaling.enabled=true only when the cluster has a working Metrics Server.
+- Horizontal autoscaling is disabled by default. Enable it with `--set autoscaling.enabled=true` only when the cluster has a working Metrics Server.
 - The default PodDisruptionBudget keeps one pod available during voluntary disruptions. Keep at least two replicas for maintenance that relies on this protection.
 - Review resource requests and limits against actual CPU and memory usage before changing production values.
-- Run helm lint ./helm/node-app and helm template node-app ./helm/node-app before applying chart changes.
+- Run `helm lint ./helm/node-app` and `helm template node-app ./helm/node-app` before applying chart changes.
 
 ## Incident handling
 
-For failed rollouts, inspect pod events with kubectl describe pod, check container logs, verify ECR image availability, and confirm the deployment role's EKS access. Do not paste AWS credentials, kubeconfig contents, or secret values into issues or logs.
+For failed rollouts, inspect pod events with `kubectl describe pod`, check container logs, verify ECR image availability, and confirm the deployment role's EKS access. Check the `/version` endpoint before rollback to identify the exact source revision currently running. Do not paste AWS credentials, kubeconfig contents, or secret values into issues or logs.
