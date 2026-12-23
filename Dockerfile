@@ -1,6 +1,12 @@
 FROM node:24-alpine
 
+ARG GIT_COMMIT=unknown
+
 ENV NODE_ENV=production
+ENV GIT_COMMIT=${GIT_COMMIT}
+
+LABEL org.opencontainers.image.source="https://github.com/pawarharsh05/nodejs-eks-cicd" \
+      org.opencontainers.image.revision="${GIT_COMMIT}"
 
 WORKDIR /app
 
