@@ -83,7 +83,7 @@ jobs:
         run: |
           IMAGE=${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:${IMAGE_TAG}
 
-          docker build --platform linux/amd64 -t "$IMAGE" .
+          docker build --platform linux/amd64 --build-arg GIT_COMMIT="$IMAGE_TAG" -t "$IMAGE" .
           docker push "$IMAGE"
 
       - name: Configure EKS
