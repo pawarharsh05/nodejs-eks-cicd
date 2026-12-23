@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const app = require("../src/app");
+const packageJson = require("../package.json");
 
 async function startServer(t) {
   const server = app.listen(0, "127.0.0.1");
@@ -32,6 +33,31 @@ test("GET /health returns a healthy JSON response", async (t) => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /application\/json/);
   assert.deepEqual(await response.json(), { status: "UP" });
+});
+
+test("responses include baseline security headers", async (t) => {
+  const baseUrl = await startServer(t);
+  const response = await fetch(baseUrl);
+
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(
+    response.headers.get("permissions-policy"),
+    "camera=(), microphone=(), geolocation=()"
+  );
+  assert.equal(response.headers.get("x-powered-by"), null);
+});
+
+test("GET /version reports the package version and build commit", async (t) => {
+  const baseUrl = await startServer(t);
+  const response = await fetch(baseUrl + "/version");
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.version, packageJson.version);
+  assert.equal(typeof body.commit, "string");
+  assert.ok(body.commit.length > 0);
 });
 
 test("unknown routes return 404", async (t) => {
