@@ -53,6 +53,8 @@ jobs:
             sleep 2
           done
 
+          curl --fail --silent --show-error http://127.0.0.1:3000/ready \
+            | grep --fixed-strings '"status":"READY"'
           curl --fail --silent http://127.0.0.1:3000/version | grep --fixed-strings "${GITHUB_SHA}"
 
       - name: Scan container image for critical vulnerabilities

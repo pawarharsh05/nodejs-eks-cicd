@@ -14,8 +14,11 @@ A containerized Express service deployed to Amazon EKS using GitHub Actions, Ama
 ## Application endpoints
 
 - GET / — application welcome response.
-- GET /health — HTTP 200 JSON health response used by container and Kubernetes health checks.
+- GET /health — HTTP 200 JSON liveness response used by the Docker health check and Kubernetes startup/liveness probes.
+- GET /ready — HTTP 200 JSON readiness response used by the Kubernetes readiness probe to control service traffic.
 - GET /version — package version and immutable Git commit used to build the image.
+
+The readiness endpoint currently reports that the process is ready to receive traffic. Add dependency checks there if the service later depends on a database, queue, or other service before it can serve requests.
 
 The application also sends baseline security headers and disables the Express `X-Powered-By` header. The `/version` endpoint returns `unknown` as the commit when the application is run locally without build metadata.
 
@@ -29,7 +32,7 @@ Requires Node.js 20 or later.
     npm test
     npm start
 
-Open http://localhost:3000, http://localhost:3000/health, and http://localhost:3000/version.
+Open http://localhost:3000, http://localhost:3000/health, http://localhost:3000/ready, and http://localhost:3000/version.
 
 ## Build and run the container
 
@@ -49,7 +52,7 @@ The Helm chart is in helm/node-app.
 | resources.limits | 500m CPU / 256Mi | Container resource ceiling |
 | startupProbe | /health | Allows the application to start before liveness checks begin |
 | livenessProbe | /health | Restarts an unhealthy container |
-| readinessProbe | /health | Controls when a pod receives service traffic |
+| readinessProbe | /ready | Controls when a pod receives service traffic |
 | topologySpreadConstraints | enabled | Encourages replicas to spread across availability zones |
 | autoscaling.enabled | false | Enables optional CPU-based HPA |
 | podDisruptionBudget.enabled | true | Protects one available pod during voluntary disruptions |

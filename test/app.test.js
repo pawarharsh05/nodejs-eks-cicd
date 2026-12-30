@@ -35,6 +35,15 @@ test("GET /health returns a healthy JSON response", async (t) => {
   assert.deepEqual(await response.json(), { status: "UP" });
 });
 
+test("GET /ready returns a readiness JSON response", async (t) => {
+  const baseUrl = await startServer(t);
+  const response = await fetch(baseUrl + "/ready");
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.deepEqual(await response.json(), { status: "READY" });
+});
+
 test("responses include baseline security headers", async (t) => {
   const baseUrl = await startServer(t);
   const response = await fetch(baseUrl);

@@ -22,6 +22,10 @@ app.get("/health", (_req, res) => {
   res.status(200).json({ status: "UP" });
 });
 
+app.get("/ready", (_req, res) => {
+  res.status(200).json({ status: "READY" });
+});
+
 app.get("/version", (_req, res) => {
   res.status(200).json({
     version: packageJson.version,

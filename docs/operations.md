@@ -32,7 +32,7 @@ Deployments are serialized for the target EKS environment; a second manual run w
     kubectl rollout status deployment/node-app --timeout=5m
     kubectl logs deployment/node-app --tail=100
 
-The application exposes `GET /health` for health checks and `GET /version` for the package version and embedded source revision. The Docker image health check and Kubernetes startup, liveness, and readiness probes use `/health`. A startup probe gives the application up to 60 seconds to become responsive before liveness checks begin.
+The application exposes `GET /health` for liveness, `GET /ready` for readiness, and `GET /version` for the package version and embedded source revision. The Docker image health check and Kubernetes startup/liveness probes use `/health`; the Kubernetes readiness probe uses `/ready`. The readiness route currently confirms that the process can accept traffic. Add dependency checks to it when the application gains dependencies that must be available before traffic is routed. A startup probe gives the application up to 60 seconds to become responsive before liveness checks begin.
 
 The Helm chart also configures a zone-based topology spread constraint with `ScheduleAnyway`. This encourages replicas to be distributed across availability zones when the cluster has suitable nodes without making a missing zone a hard scheduling blocker.
 
